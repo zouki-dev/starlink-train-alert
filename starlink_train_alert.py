@@ -310,7 +310,10 @@ def send_test(server: str, topic: str, token: str | None) -> None:
 
 # --------------------------------------------------------------------------- #
 def main() -> None:
-    env = os.environ.get
+    def env(name, default=None):
+        # GitHub Actions passe une chaîne vide pour un secret absent : on la traite comme absente.
+        value = os.environ.get(name, "").strip()
+        return value if value else default
     ap = argparse.ArgumentParser(description="Alerte de passage de Starlink trains visibles.")
     ap.add_argument("--lat", type=float, default=env("LAT"))
     ap.add_argument("--lon", type=float, default=env("LON"))
@@ -379,8 +382,14 @@ def run_users(a) -> None:
     tz = ZoneInfo(a.tz)
     r = requests.get(a.users_url, timeout=30,
                      headers={"Authorization": f"Bearer {a.admin_token}", "User-Agent": USER_AGENT})
-    r.raise_for_status()
-    users = r.json()
+    if r.status_code == 401:
+        sys.exit("Le Worker refuse l'accès : ADMIN_TOKEN doit être identique dans GitHub et dans Cloudflare.")
+    if r.status_code != 200:
+        sys.exit(f"Le Worker a répondu HTTP {r.status_code} : vérifiez USERS_URL (elle doit finir par /api/users).")
+    try:
+        users = r.json()
+    except ValueError:
+        sys.exit("USERS_URL ne renvoie pas la liste des inscrits : vérifiez qu'elle finit par /api/users.")
     now = datetime.now(timezone.utc).replace(microsecond=0)
     start = datetime.fromisoformat(a.start).replace(tzinfo=timezone.utc) if a.start else now
     omm = load_omm(Path(a.cache_dir), a.omm_file)
