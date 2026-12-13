@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Starlink trains</title>
+<meta name="description" content="Alerte 15 minutes avant le passage visible d'un Starlink train au-dessus de vous.">
+<meta name="theme-color" content="#070b14">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&display=swap">
+<style>
+/* VOICE: calme, nocturne, précis comme un carnet d'observation
+   IDEA: la carte du ciel d'un observateur, coupole vue d'en bas
+   PICTURE: dôme polaire avec la trajectoire du prochain train
+   COLOUR and TYPE: nuit #070b14, bleu nuit #13203a, blanc glacé, corail #ff7a59 ; Manrope
+   LAYOUT: une colonne, dôme en tête, horaires à heures en marge, réglages repliés */
+:root{color-scheme:dark;--bg:#070b14;--panel:#0f1830;--line:#22314f;--ink:#e9eef8;--mute:#93a1bd;--sat:#dff4ff;--acc:#ff7a59;--ok:#8fd3ff}
+*{box-sizing:border-box;min-width:0}
+html{background:var(--bg)}
+body{margin:0;background:radial-gradient(120% 600px at 50% 0,#13203a 0,var(--bg) 100%) no-repeat;color:var(--ink);font:16px/1.55 Manrope,system-ui,sans-serif;overflow-x:clip;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+main{max-width:680px;margin:0 auto;padding:20px 16px 48px}
+h1{font-size:34px;line-height:1.05;margin:8px 0 4px;font-weight:800;text-wrap:balance}
+h2{font-size:20px;margin:32px 0 10px;font-weight:800}
+.lead{color:var(--mute);margin:0 0 12px}
+.dome{position:relative;aspect-ratio:1;max-width:420px;margin:8px auto 4px}
+.dome svg{position:absolute;inset:0;width:100%;height:100%}
+.cap{text-align:center;color:var(--mute);font-size:14px;margin:0 0 8px;min-height:1.5em}
+button,.btn{font:600 16px Manrope,system-ui,sans-serif;min-height:44px;padding:10px 18px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+button.main{background:var(--acc);border-color:var(--acc);color:#1a0b05;width:100%}
+button:disabled{opacity:.55;cursor:wait}
+button:focus-visible,input:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var(--ok);outline-offset:2px}
+.status{font-size:14px;color:var(--mute);margin:10px 0 0;min-height:1.5em}
+.status.err{color:var(--acc)}
+.bar{height:4px;background:var(--line);border-radius:4px;overflow:hidden;margin-top:8px;visibility:hidden}
+.bar>i{display:block;height:100%;width:0;background:var(--ok);transition:width .2s}
+ol.passes{list-style:none;margin:0;padding:0}
+.passes li{display:grid;grid-template-columns:5.2em minmax(0,1fr);gap:4px 14px;padding:14px 0;border-top:1px solid var(--line);cursor:pointer}
+.passes li.sel .t{color:var(--acc)}
+.passes .t{font-size:26px;font-weight:800;line-height:1.1;white-space:nowrap;font-variant-numeric:tabular-nums}
+.passes .d{font-size:13px;color:var(--mute);white-space:nowrap}
+.passes .what{font-weight:600}
+.passes .how{color:var(--mute);font-size:14px}
+.passes .n{font-size:13px;color:var(--ok)}
+.passes .n.err{color:var(--acc)}
+.empty{color:var(--mute);border-top:1px solid var(--line);padding:16px 0}
+details{border-top:1px solid var(--line);padding:6px 0}
+summary{cursor:pointer;font-weight:800;font-size:18px;padding:10px 0;min-height:44px}
+label{display:block;font-size:14px;color:var(--mute);margin:12px 0 4px}
+input{font:16px Manrope,system-ui,sans-serif;width:100%;min-height:44px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:#0b1326;color:var(--ink)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+.row>*{flex:1 1 140px}
+.row>button,.row>.btn{flex:0 0 auto}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:0 12px}
+.note{font-size:14px;color:var(--mute)}
+code{overflow-wrap:anywhere;color:var(--sat)}
+@media (prefers-reduced-motion:no-preference){.dot{animation:tw 2.4s ease-in-out infinite alternate}@keyframes tw{from{opacity:.65}to{opacity:1}}}
+</style>
+</head>
+<body>
+<main>
+  <h1>Starlink trains au-dessus de chez vous</h1>
+  <p class="lead" id="summary">Les passages visibles des 3 prochains jours, avec une alerte sur votre téléphone 15 minutes avant.</p>
+
+  <div class="dome"><svg id="sky" viewBox="-110 -110 220 220" role="img" aria-label="Carte du ciel du passage sélectionné"></svg></div>
+  <p class="cap" id="cap"></p>
+
+  <button class="main" id="run">Mettre à jour et programmer les alertes</button>
+  <div class="bar" id="bar"><i></i></div>
+  <p class="status" id="status"></p>
+
+  <h2>Prochains passages</h2>
+  <ol class="passes" id="list"></ol>
+
+  <h2>Réglages</h2>
+  <details id="setup">
+    <summary>Position et notifications</summary>
+    <label for="lat">Position (degrés décimaux)</label>
+    <div class="row">
+      <input id="lat" inputmode="decimal" placeholder="Latitude, ex. 48.8566" aria-label="Latitude">
+      <input id="lon" inputmode="decimal" placeholder="Longitude, ex. 2.3522" aria-label="Longitude">
+      <button id="geo" type="button">Ma position</button>
+    </div>
+    <label for="topic">Sujet ntfy (difficile à deviner : les sujets ntfy.sh sont publics)</label>
+    <div class="row">
+      <input id="topic" autocomplete="off" spellcheck="false">
+      <button id="newtopic" type="button">Nouveau</button>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <a class="btn" id="subscribe" href="#">Ouvrir dans ntfy</a>
+      <button id="copy" type="button">Copier</button>
+      <button id="test" type="button">Notification de test</button>
+    </div>
+    <p class="note">Installez l'application <b>ntfy</b> (<a href="https://play.google.com/store/apps/details?id=io.heckel.ntfy" style="color:var(--ok)">Android</a>, <a href="https://apps.apple.com/app/ntfy/id1625396347" style="color:var(--ok)">iPhone</a>), puis abonnez-vous à ce sujet sur le serveur ntfy.sh.</p>
+  </details>
+  <details>
+    <summary>Réglages avancés</summary>
+    <div class="grid">
+      <div><label for="leadMin">Avance de l'alerte (min)</label><input id="leadMin" type="number" min="1" max="120"></div>
+      <div><label for="minElev">Hauteur minimale (°)</label><input id="minElev" type="number" min="0" max="80"></div>
+      <div><label for="minSats">Satellites visibles ensemble</label><input id="minSats" type="number" min="2" max="60"></div>
+      <div><label for="maxAltKm">Altitude max des satellites (km)</label><input id="maxAltKm" type="number" min="250" max="600"></div>
+      <div><label for="server">Serveur ntfy</label><input id="server" type="url"></div>
+    </div>
+  </details>
+  <details>
+    <summary>Comment ça marche, et la limite à connaître</summary>
+    <p class="note">À chaque ouverture, l'app télécharge chez CelesTrak les orbites des satellites lancés ces 30 derniers jours, garde les Starlink encore bas (donc groupés et brillants) et calcule, pour les 70 prochaines heures, quand au moins 5 satellites d'un même lancement sont ensemble au-dessus de 20°, éclairés par le Soleil, alors qu'il fait nuit chez vous.</p>
+    <p class="note">Chaque passage est programmé chez ntfy, qui envoie l'alerte même si le téléphone est en veille et l'app fermée. Mais ntfy ne programme pas plus de 3 jours à l'avance, et un navigateur ne peut pas recalculer tout seul en arrière-plan : <b>rouvrez l'app au moins tous les 3 jours</b>. Une notification de rappel est programmée pour vous le dire. La rouvrir chaque jour rend aussi les horaires plus précis, car les orbites des trains tout juste lancés changent vite.</p>
+  </details>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>

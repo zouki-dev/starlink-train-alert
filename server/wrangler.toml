@@ -1,0 +1,13 @@
+# Optionnel : déploiement en ligne de commande avec `npx wrangler deploy`
+# (sinon, tout se fait depuis le tableau de bord Cloudflare, voir README).
+name = "starlink-trains"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+
+[vars]
+MAX_USERS = "50"
+
+[[kv_namespaces]]
+binding = "USERS"
+id = "REMPLACER_PAR_L_ID_DU_NAMESPACE_KV"
+# Puis : npx wrangler secret put ADMIN_TOKEN
